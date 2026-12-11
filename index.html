@@ -92,14 +92,17 @@
       try {
         const response = await fetch(API_URL, {
           method: 'POST',
-          mode: 'no-cors',
+          credentials: 'include', // send cookies if needed
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
 
-        // Even though mode: 'no-cors' won't give us a useful response body,
-        // we still check for errors
-        showStatus(`✅ ${action} recorded for ${name}`, false);
+        const data = await response.json();
+        if (data.status === 'success') {
+          showStatus(`✅ ${action} recorded for ${name}`, false);
+        } else {
+          showStatus(`❌ ${data.message}`, true);
+        }
 
         // Reset inputs
         nameInput.value = '';
@@ -119,17 +122,17 @@
       const name = nameInput.value.trim() || 'All';
       try {
         const url = `${API_URL}?name=${encodeURIComponent(name)}&date=${getTodayDate()}`;
-        const response = await fetch(url, { mode: 'no-cors' });
+        const response = await fetch(url, { credentials: 'include' });
         const data = await response.json();
 
         if (data.status === 'success' && data.data) {
           renderRecords(data.data);
         } else {
-          recordTable.innerHTML = '<tr><td colspan="5">No records found</td></tr>';
+          recordTable.innerHTML = `<tr><td colspan="5">No records found</td></tr>`;
         }
       } catch (err) {
         console.error('Failed to fetch records:', err);
-        recordTable.innerHTML = '<tr><td colspan="5">Error loading records</td></tr>';
+        recordTable.innerHTML = `<tr><td colspan="5">Error loading records</td></tr>`;
       }
     }
 
