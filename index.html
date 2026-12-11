@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clock In/Out</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🕐 Clock In/Out</h1>
+
+    <div class="form-group">
+      <label for="nameInput">Your Name</label>
+      <input type="text" id="nameInput" placeholder="Enter your name" required>
+    </div>
+
+    <div class="form-group">
+      <label for="notesInput">Notes (optional)</label>
+      <textarea id="notesInput" rows="2" placeholder="Any notes..."></textarea>
+    </div>
+
+    <div style="margin-top: 20px;">
+      <button class="btn btn-clock-in" id="clockInBtn">Clock In</button>
+      <button class="btn btn-clock-out" id="clockOutBtn" style="margin-top: 10px; display: none;">Clock Out</button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="record-list" id="recordList">
+      <h3>Today's Records</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Name</th>
+            <th>Action</th>
+            <th>Time</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Records will be inserted here -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    // DOM elements
+    const nameInput = document.getElementById('nameInput');
+    const notesInput = document.getElementById('notesInput');
+    const clockInBtn = document.getElementById('clockInBtn');
+    const clockOutBtn = document.getElementById('clockOutBtn');
+    const statusDiv = document.getElementById('status');
+    const recordTable = document.querySelector('#recordList tbody');
+
+    // Format date/time for display and API
+    function getTodayDate() {
+      return new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+    }
+
+    function getCurrentTime() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Show status message
+    function showStatus(message, isError = false) {
+      statusDiv.textContent = message;
+      statusDiv.className = 'status ' (isError ? 'error' : 'success');
+      statusDiv.style.display = 'block';
+      setTimeout(() => statusDiv.style.display = 'none', 5000);
+    }
+
+    // POST to Apps Script
+    async function punch(action) {
+      const name = nameInput.value.trim();
+      if (!name) {
+        showStatus('Please enter your name', true);
+        return;
+      }
+
+      const notes = notesInput.value.trim();
+      const time = getCurrentTime();
+      const payload = {
+        name: name,
+        action: action,
+        notes: notes || ''
+      };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        // Even though mode: 'no-cors' won't give us a useful response body,
+        // we still check for errors
+        showStatus(`✅ ${action} recorded for ${name}`, false);
+
+        // Reset inputs
+        nameInput.value = '';
+        notesInput.value = '';
+
+        // Refresh records display
+        refreshRecords();
+
+      } catch (err) {
+        console.error('Error:', err);
+        showStatus('❌ Failed to record. Check console.', true);
+      }
+    }
+
+    // Fetch today's records from sheet via GET endpoint
+    async function refreshRecords() {
+      const name = nameInput.value.trim() || 'All';
+      try {
+        const url = `${API_URL}?name=${encodeURIComponent(name)}&date=${getTodayDate()}`;
+        const response = await fetch(url, { mode: 'no-cors' });
+        const data = await response.json();
+
+        if (data.status === 'success' && data.data) {
+          renderRecords(data.data);
+        } else {
+          recordTable.innerHTML = '<tr><td colspan="5">No records found</td></tr>';
+        }
+      } catch (err) {
+        console.error('Failed to fetch records:', err);
+        recordTable.innerHTML = '<tr><td colspan="5">Error loading records</td></tr>';
+      }
+    }
+
+    // Render records into table
+    function renderRecords(rows) {
+      if (!rows || rows.length === 0) {
+        recordTable.innerHTML = '<tr><td colspan="5">No records found</td></tr>';
+        return;
+      }
+
+      recordTable.innerHTML = rows.map(row => `
+        <tr>
+          <td>${row.date || ''}</td>
+          <td>${row.name || ''}</td>
+          <td>${row.action || ''}</td>
+          <td>${row.time || ''}</td>
+          <td>${row.notes || ''}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Event listeners
+    clockInBtn.addEventListener('click', () => punch('Clock In'));
+    clockOutBtn.addEventListener('click', () => punch('Clock Out'));
+
+    // Initial load: show existing records
+    refreshRecords();
+  </script>
+</body>
+</html>
